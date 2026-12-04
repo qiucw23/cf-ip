@@ -417,6 +417,71 @@ def _parse_trace_text(text):
             out[k.strip()] = v.strip()
     return out
 
+# Cloudflare PoP IATA airport code -> ISO 3166-1 alpha-2 country/region code
+COLO_TO_COUNTRY = {
+    # East / Southeast Asia
+    "HKG": "HK", "MFM": "MO",
+    "TPE": "TW", "KHH": "TW",
+    "NRT": "JP", "KIX": "JP", "FUK": "JP", "OKA": "JP",
+    "ICN": "KR", "PUS": "KR",
+    "SIN": "SG",
+    "KUL": "MY", "JHB": "MY", "KCH": "MY", "BKI": "MY", "PEN": "MY",
+    "BKK": "TH", "CNX": "TH", "HDY": "TH", "HKT": "TH",
+    "HAN": "VN", "SGN": "VN", "DAD": "VN",
+    "MNL": "PH", "CEB": "PH", "CRK": "PH",
+    "CGK": "ID", "DPS": "ID", "SUB": "ID", "YIA": "ID",
+    "BOM": "IN", "DEL": "IN", "MAA": "IN", "BLR": "IN", "HYD": "IN", "CCU": "IN", "COK": "IN", "AMD": "IN", "NAG": "IN", "PAT": "IN", "KNU": "IN", "IXC": "IN",
+    # North America
+    "LAX": "US", "SJC": "US", "SFO": "US", "SEA": "US", "PDX": "US", "ORD": "US",
+    "DFW": "US", "IAH": "US", "IAD": "US", "EWR": "US", "JFK": "US", "LGA": "US",
+    "BOS": "US", "ATL": "US", "MIA": "US", "TPA": "US", "MCO": "US", "PHX": "US",
+    "DEN": "US", "SLC": "US", "LAS": "US", "MSP": "US", "DTW": "US", "CLT": "US",
+    "RDU": "US", "BNA": "US", "STL": "US", "MCI": "US", "IND": "US", "CMH": "US",
+    "CLE": "US", "PIT": "US", "PHL": "US", "RIC": "US", "ORF": "US", "SAV": "US",
+    "JAX": "US", "AUS": "US", "SAT": "US", "OKC": "US", "OMA": "US", "DSM": "US",
+    "MEM": "US", "ABQ": "US", "SAN": "US", "SMF": "US", "SNA": "US", "ONT": "US",
+    "BUR": "US", "BUF": "US", "SYR": "US", "HNL": "US", "ANC": "US", "TLH": "US",
+    "MSY": "US", "MFE": "US", "BGR": "US", "BWI": "US", "BDL": "US", "PWM": "US",
+    "FSD": "US", "TUL": "US", "LIT": "US", "BHM": "US", "GSP": "US", "CHS": "US",
+    "CAE": "US", "CID": "US", "MKE": "US",
+    "YYZ": "CA", "YVR": "CA", "YUL": "CA", "YYC": "CA", "YEG": "CA", "YWG": "CA", "YOW": "CA", "YHZ": "CA", "YXE": "CA",
+    "MEX": "MX", "QRO": "MX", "GDL": "MX", "MTY": "MX", "TIJ": "MX", "CUN": "MX",
+    "GUM": "GU", "SJU": "PR",
+    # Europe
+    "LHR": "GB", "MAN": "GB", "EDI": "GB", "BHX": "GB", "GLA": "GB",
+    "FRA": "DE", "MUC": "DE", "TXL": "DE", "BER": "DE", "DUS": "DE", "HAM": "DE", "STR": "DE", "CGN": "DE",
+    "CDG": "FR", "MRS": "FR", "LYS": "FR", "BOD": "FR",
+    "AMS": "NL", "BRU": "BE", "LUX": "LU", "DUB": "IE",
+    "WAW": "PL", "KRK": "PL", "PRG": "CZ", "VIE": "AT", "ZRH": "CH", "GVA": "CH",
+    "MXP": "IT", "FCO": "IT", "PMO": "IT", "MAD": "ES", "BCN": "ES", "LIS": "PT", "OPO": "PT",
+    "CPH": "DK", "ARN": "SE", "GOT": "SE", "OSL": "NO", "HEL": "FI", "KEF": "IS",
+    "TLL": "EE", "RIX": "LV", "VNO": "LT", "OTP": "RO", "SOF": "BG", "ATH": "GR", "SKG": "GR",
+    "BUD": "HU", "KBP": "UA", "IEV": "UA", "KIV": "MD", "BEG": "RS", "ZAG": "HR",
+    "BTS": "SK", "LJU": "SI", "LCA": "CY", "MLA": "MT",
+    "DME": "RU", "LED": "RU", "SVX": "RU", "KJA": "RU", "OVB": "RU", "KHV": "RU", "VVO": "RU", "KZN": "RU",
+    # Oceania & Middle East & Central Asia & South America & Africa
+    "SYD": "AU", "MEL": "AU", "BNE": "AU", "PER": "AU", "ADL": "AU", "CBR": "AU", "HBA": "AU", "DRW": "AU",
+    "AKL": "NZ", "CHC": "NZ", "WLG": "NZ",
+    "DXB": "AE", "AUH": "AE", "IST": "TR", "ADB": "TR", "ESB": "TR", "TLV": "IL",
+    "RUH": "SA", "JED": "SA", "DMM": "SA", "DOH": "QA",
+    "ALA": "KZ", "NQZ": "KZ", "TSE": "KZ", "TAS": "UZ", "TBS": "GE", "EVN": "AM", "GYD": "AZ",
+    "GRU": "BR", "GIG": "BR", "BSB": "BR", "FOR": "BR", "CNF": "BR", "POA": "BR", "CWB": "BR", "REC": "BR", "SSA": "BR", "MAO": "BR", "VCP": "BR",
+    "EZE": "AR", "COR": "AR", "SCL": "CL", "BOG": "CO", "LIM": "PE",
+    "JNB": "ZA", "CPT": "ZA", "DUR": "ZA", "CAI": "EG", "LOS": "NG", "NBO": "KE", "CMN": "MA",
+}
+
+def resolve_trace_country(trace):
+    """Determine effective egress country from /cdn-cgi/trace, preferring PoP colo over client loc."""
+    if not trace:
+        return None
+    colo = trace.get("colo", "").strip().upper()
+    if colo in COLO_TO_COUNTRY:
+        return COLO_TO_COUNTRY[colo]
+    loc = trace.get("loc", "").strip().upper()
+    if loc and len(loc) == 2:
+        return loc
+    return None
+
 class PinnedResolver(aiohttp.abc.AbstractResolver):
     def __init__(self, ip, port):
         self.ip = ip
@@ -696,11 +761,7 @@ async def _resolve_countries_batch_async(ipports):
                         if r.status == 200:
                             text = await r.text()
                             trace = _parse_trace_text(text)
-                            loc = trace.get("loc", "")
-                            if loc and len(loc) == 2:
-                                results[ipport] = loc.upper()
-                            else:
-                                results[ipport] = None
+                            results[ipport] = resolve_trace_country(trace)
                         else:
                             results[ipport] = None
                 except Exception:
@@ -1183,6 +1244,7 @@ async def check_availability_async(node_str, local_public_ip=None):
     retry_delay = AVAILABILITY_INNER_RETRY_DELAY if AVAILABILITY_INNER_RETRY_ENABLED else 0
     best_trace = None
     families = set()
+    colo_countries = set()
     latencies = []
     connector = aiohttp.TCPConnector(resolver=PinnedResolver(ip, port), ssl=False)
     session = aiohttp.ClientSession(
@@ -1213,6 +1275,9 @@ async def check_availability_async(node_str, local_public_ip=None):
                     return (node_str, False, "unknown", {}, [])
                 round_ok = True
                 families.add("ipv6" if ":" in trace["ip"] else "ipv4")
+                rc = resolve_trace_country(trace)
+                if rc:
+                    colo_countries.add(rc)
                 if best_trace is None:
                     best_trace = trace
                 if r.get("elapsed_ms") is not None:
@@ -1220,6 +1285,8 @@ async def check_availability_async(node_str, local_public_ip=None):
                 break
             if not round_ok:
                 return (node_str, False, "unknown", {}, [])
+        if len(colo_countries) > 1:
+            return (node_str, False, "unknown", {}, [])
         if best_trace and families:
             if local_public_ip and best_trace.get("ip") == local_public_ip:
                 return (node_str, False, "unknown", {}, [])
@@ -1294,7 +1361,7 @@ async def availability_filter_candidates_async(candidates):
             completed += 1
             node_str, ok, stack, best_trace, latencies = result
             if ok:
-                real_loc = best_trace.get("loc", "").upper() if best_trace else ""
+                real_loc = resolve_trace_country(best_trace)
                 if real_loc and len(real_loc) == 2:
                     ipport = node_str.split('#')[0]
                     node_str = f"{ipport}#{real_loc}"
@@ -1822,6 +1889,9 @@ def update_history_pool(successful_nodes, base_dir):
         tag = parts[1].strip() if len(parts) > 1 else "OTHER"
         c = tag.split()[0].upper() if tag else "OTHER"
         clean_node = f"{ipport}#{c}"
+        for old_c, nlist in existing_by_c.items():
+            if old_c != c:
+                existing_by_c[old_c] = [n for n in nlist if n.split("#")[0] != ipport]
         if clean_node not in existing_by_c[c]:
             existing_by_c[c].insert(0, clean_node)
 
