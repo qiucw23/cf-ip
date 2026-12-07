@@ -1239,6 +1239,19 @@ def revalidate_nodes(nodes, timeout=TIMEOUT, workers=32):
         return list(nodes)
 
 
+def prune_unusable(nodes, label="节点"):
+    """发布前最后一道复测：把此刻已经连不上的节点剔掉，不写进任何输出文件。"""
+    if not nodes:
+        return []
+    alive = revalidate_nodes(nodes)
+    dropped = [n for n in nodes if n not in set(alive)]
+    if dropped:
+        shown = "、".join(n.split('#')[0] for n in dropped[:5])
+        more = f" 等 {len(dropped)} 个" if len(dropped) > 5 else ""
+        log("警告", f"{label} 发布前复测剔除不可用节点：{shown}{more}")
+    return alive
+
+
 async def run_tcp_tests(nodes, max_workers):
     total = len(nodes)
     completed = 0
@@ -1994,7 +2007,11 @@ def process_and_save_ip_files(scored_or_sorted_nodes, output_file,
                             log("警告", f"本轮未产生新的 {reg} 节点，保留现有 {os.path.basename(reg_file)}（{len(alive_nodes)} 个节点，复测均可用）不予覆盖")
                         all_selected_nodes.extend(alive_nodes)
                     else:
-                        log("警告", f"本轮未产生新的 {reg} 节点，历史 {os.path.basename(reg_file)} 的 {len(old_nodes)} 个节点复测全部失效，本轮不纳入汇总")
+                        log("警告", f"本轮未产生新的 {reg} 节点，历史 {os.path.basename(reg_file)} 的 {len(old_nodes)} 个节点复测全部失效，已删除该文件，本轮不纳入汇总")
+                        try:
+                            os.remove(reg_file)
+                        except OSError as e:
+                            log("警告", f"删除失效地区文件失败 {os.path.basename(reg_file)}: {e}")
                 else:
                     log("警告", f"本轮未产生新的 {reg} 节点，且现有 {os.path.basename(reg_file)} 为空")
             else:
@@ -2007,6 +2024,7 @@ def process_and_save_ip_files(scored_or_sorted_nodes, output_file,
             all_selected_nodes.extend(n_list[:limit])
 
     # 3. 汇总写入总文件 OUTPUT_FILE (ip.txt)
+    all_selected_nodes = prune_unusable(all_selected_nodes, "ip.txt")
     if len(all_selected_nodes) < MIN_RESULT_COUNT and os.path.exists(output_file) and os.path.getsize(output_file) > 0:
         log("警告", f"本次优选合计仅产生 {len(all_selected_nodes)} 个达标节点（少于 {MIN_RESULT_COUNT} 个），保留原有 {os.path.basename(output_file)} 不予覆盖")
     else:
@@ -2240,7 +2258,7 @@ def main():
                     summary="ip.txt 白名单过滤全部失败"
                 )
         if USE_GLOBAL_MODE:
-            final_selected = [node for node, _, _, _ in results[:GLOBAL_TOP_N]]
+            final_selected = prune_unusable([node for node, _, _, _ in results[:GLOBAL_TOP_N]], "ip.txt")
             if len(final_selected) < MIN_RESULT_COUNT and os.path.exists(OUTPUT_FILE) and os.path.getsize(OUTPUT_FILE) > 0:
                 log("警告", f"本次优选仅产生 {len(final_selected)} 个达标节点（少于 {MIN_RESULT_COUNT} 个），保留原有 {OUTPUT_FILE} 不予覆盖")
             else:
@@ -2287,7 +2305,7 @@ def main():
                     summary="ip.txt 白名单过滤全部失败"
                 )
         if USE_GLOBAL_MODE:
-            final_selected = [item[0] for item in scored_nodes[:GLOBAL_TOP_N]]
+            final_selected = prune_unusable([item[0] for item in scored_nodes[:GLOBAL_TOP_N]], "ip.txt")
             if len(final_selected) < MIN_RESULT_COUNT and os.path.exists(OUTPUT_FILE) and os.path.getsize(OUTPUT_FILE) > 0:
                 log("警告", f"本次优选仅产生 {len(final_selected)} 个达标节点（少于 {MIN_RESULT_COUNT} 个），保留原有 {OUTPUT_FILE} 不予覆盖")
             else:
