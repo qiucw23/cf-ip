@@ -53,7 +53,7 @@ _last_progress_len = 0
 
 def log(level, msg, end="\n"):
     global _last_progress_len
-    line = f"[{time.strftime('%H:%M:%S')}] [{level}] {msg}"
+    line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [{level}] {msg}"
     if end == "\n" and level != "进度":
         print(line, flush=True)
     elif end == "\n" and level == "进度":
@@ -1208,6 +1208,37 @@ async def test_node_async(node_str):
         return None
     return (node_str, min_lat, country, success)
 
+def revalidate_nodes(nodes, timeout=TIMEOUT, workers=32):
+    """对历史文件中的节点做一次 TCP 复测，剔除已失效 IP（保持原有顺序）。
+
+    地区文件在「本轮零产出」时会被原样继承，里面可能是几小时前的 IP，
+    直接沿用等于把死节点发给订阅端，因此继承前必须复测一次。
+    """
+    if not nodes:
+        return []
+
+    async def _run():
+        sem = asyncio.Semaphore(workers)
+
+        async def _one(node):
+            async with sem:
+                m = NODE_PATTERN.match(node)
+                if not m:
+                    return None
+                ip, port, _ = m.groups()
+                _, ok = await test_tcp_latency_async(ip, port, timeout=timeout, probes=1)
+                return node if ok > 0 else None
+
+        res = await asyncio.gather(*[_one(n) for n in nodes])
+        return [n for n in res if n]
+
+    try:
+        return _run_async(_run())
+    except Exception as e:
+        log("警告", f"历史节点复测异常，按原样保留: {e}")
+        return list(nodes)
+
+
 async def run_tcp_tests(nodes, max_workers):
     total = len(nodes)
     completed = 0
@@ -1790,7 +1821,10 @@ def sync_to_github():
         except Exception as e:
             log("错误", f"GitHub 推送异常: {e}")
         if attempt < GITHUB_SYNC_MAX_RETRIES:
-            time.sleep(GITHUB_SYNC_RETRY_DELAY)
+            # 指数退避：GitHub TLS 握手被瞬时打断时，3 秒内连试三次会全撞在同一个故障窗口里
+            wait = GITHUB_SYNC_RETRY_DELAY * (4 ** (attempt - 1))
+            log("信息", f"{wait}s 后重试 GitHub 同步")
+            time.sleep(wait)
     send_wxpusher_notification(
         content=f"GitHub 推送失败，已重试 {GITHUB_SYNC_MAX_RETRIES} 次，请检查网络或仓库状态。",
         summary="GitHub 推送失败"
@@ -1946,8 +1980,21 @@ def process_and_save_ip_files(scored_or_sorted_nodes, output_file,
                 with open(reg_file, "r", encoding="utf-8") as rf:
                     old_nodes = [l.strip() for l in rf if l.strip() and not l.startswith("#")]
                 if old_nodes:
-                    log("警告", f"本轮未产生新的 {reg} 节点，保留现有 {os.path.basename(reg_file)}（{len(old_nodes)} 个节点）不予覆盖")
-                    all_selected_nodes.extend(old_nodes)
+                    # 历史文件未参与本轮测速，沿用前必须复测，否则会把几小时前的死 IP 发出去
+                    alive_nodes = revalidate_nodes(old_nodes)
+                    dropped = len(old_nodes) - len(alive_nodes)
+                    if alive_nodes:
+                        if dropped:
+                            write_ip_txt(alive_nodes, reg_file,
+                                         AD_HEADER_ENABLED, AD_HEADER_LINES,
+                                         AD_FOOTER_ENABLED, AD_FOOTER_LINES,
+                                         AD_PERLINE_ENABLED, AD_PERLINE_TEXT)
+                            log("警告", f"本轮未产生新的 {reg} 节点，历史 {os.path.basename(reg_file)} 复测剔除 {dropped} 个失效节点，保留 {len(alive_nodes)} 个")
+                        else:
+                            log("警告", f"本轮未产生新的 {reg} 节点，保留现有 {os.path.basename(reg_file)}（{len(alive_nodes)} 个节点，复测均可用）不予覆盖")
+                        all_selected_nodes.extend(alive_nodes)
+                    else:
+                        log("警告", f"本轮未产生新的 {reg} 节点，历史 {os.path.basename(reg_file)} 的 {len(old_nodes)} 个节点复测全部失效，本轮不纳入汇总")
                 else:
                     log("警告", f"本轮未产生新的 {reg} 节点，且现有 {os.path.basename(reg_file)} 为空")
             else:
