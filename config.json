@@ -251,7 +251,7 @@
     "SPEED_WEIGHT": 3.0,
     "_comment_SPEED_WEIGHT": "带宽在综合排序中的权重（越大越看重带宽）",
 
-    "MIN_SPEED_MBPS": 5.0,
+    "MIN_SPEED_MBPS": 3.0,
     "_comment_MIN_SPEED_MBPS": "最低带宽测速阈值（Mbps），低于此速度的节点直接淘汰",
 
     "MIN_RESULT_COUNT": 5,
