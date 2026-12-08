@@ -98,7 +98,7 @@
         },
         {
             "url": "https://countrymerge.pages.dev/all.txt",
-            "enabled": true
+            "enabled": false
         }
     ],
     "_comment_ADDITIONAL_SOURCES": "所有数据源列表，每个对象包含 url 和 enabled。无需指定格式，程序完全自适应解析（支持标准代码、中文名、emoji国旗、JSON等）",
@@ -269,7 +269,7 @@
     "FALLBACK_WORKERS": 300,
     "_comment_FALLBACK_WORKERS": "备用国家查询的并发协程数（当标签无法识别时通过反代验证查询）",
 
-    "BANDWIDTH_WORKERS": 4,
+    "BANDWIDTH_WORKERS": 12,
     "_comment_BANDWIDTH_WORKERS": "带宽测速的并发协程数",
 
     "IP_RISK_WORKERS": 300,
