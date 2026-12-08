@@ -505,6 +505,21 @@ class MutablePinnedResolver(aiohttp.abc.AbstractResolver):
     async def close(self):
         pass
 
+def _cap_candidates_per_country(candidates, per_country):
+    """按国家截断测速候选，避免源变干净后一次测上千个节点把单轮流量顶到 GB 级。"""
+    if per_country <= 0:
+        return candidates
+    kept = []
+    counts = defaultdict(int)
+    for n in candidates:
+        cc = n.split("#")[-1].split()[0].upper() if "#" in n else "OTHER"
+        if counts[cc] >= per_country:
+            continue
+        counts[cc] += 1
+        kept.append(n)
+    return kept
+
+
 async def _local_probe_async(session, timeout):
     try:
         start = time.time()
@@ -2199,6 +2214,16 @@ def main():
     candidates_after_availability, avail_ip_info, avail_latency_map, avail_jitter_map = _run_async(
         availability_filter_with_retry_async(candidates)
     )
+    # 源变干净后反代通过率会从 ~9% 跳到 ~80%，不截断会一次测几百上千个节点，
+    # 单轮下载流量从百兆涨到 GB 级。每国留 1.5×配额，够填满输出即可。
+    if not USE_GLOBAL_MODE and COUNTRY_QUOTA:
+        per_country_cap = max(int(max(COUNTRY_QUOTA.values()) * 1.5), 12)
+        before_cap = len(candidates_after_availability)
+        candidates_after_availability = _cap_candidates_per_country(
+            candidates_after_availability, per_country_cap)
+        if len(candidates_after_availability) < before_cap:
+            log("信息", f"测速候选按国家截断（每国 ≤{per_country_cap}）："
+                        f"{before_cap} → {len(candidates_after_availability)}")
     if HTTP_LATENCY_ENABLED:
         http_latency_map = avail_latency_map
         http_jitter_map = avail_jitter_map
