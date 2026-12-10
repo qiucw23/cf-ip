@@ -17,9 +17,10 @@
         "KR": 10,
         "TW": 10,
         "HK": 10,
-        "GB": 10
+        "GB": 10,
+        "NL": 10
     },
-    "_comment_COUNTRY_QUOTA": "指定国家保留数量：美国、日本、新加坡、韩国、台湾、香港、英国 各10个",
+    "_comment_COUNTRY_QUOTA": "指定国家保留数量：美国、日本、新加坡、韩国、台湾、香港、英国、荷兰 各10个",
 
     "BANDWIDTH_CANDIDATES": 800,
     "_comment_BANDWIDTH_CANDIDATES": "进入带宽测速的候选节点数（从TCP通过者中选取前N个）",
@@ -45,7 +46,7 @@
     "FILTER_COUNTRIES_ENABLED": false,
     "_comment_FILTER_COUNTRIES_ENABLED": "前置白名单开关（关闭前置过滤，避免误杀数据源标错但真实落地在目标国家的优质IP）",
 
-    "ALLOWED_COUNTRIES": ["US", "JP", "SG", "KR", "TW", "HK", "GB"],
+    "ALLOWED_COUNTRIES": ["US", "JP", "SG", "KR", "TW", "HK", "GB", "NL"],
     "_comment_ALLOWED_COUNTRIES": "前置白名单列表",
 
     "PRE_FILTER_BLOCKED_ENABLED": false,
@@ -138,10 +139,10 @@
     "_comment_OUTPUT_FILE": "最终结果保存的文件名",
 
     "REGIONAL_FILES_ENABLED": true,
-    "_comment_REGIONAL_FILES_ENABLED": "是否根据地区生成七个独立的地区文件（ip_us.txt, ip_jp.txt, ip_sg.txt, ip_kr.txt, ip_tw.txt, ip_hk.txt, ip_gb.txt）；新一轮若某地区无IP则保留历史文件不覆盖",
+    "_comment_REGIONAL_FILES_ENABLED": "是否根据地区生成八个独立的地区文件（ip_us.txt, ip_jp.txt, ip_sg.txt, ip_kr.txt, ip_tw.txt, ip_hk.txt, ip_gb.txt, ip_nl.txt）；新一轮若某地区无IP则保留历史文件不覆盖",
 
-    "REGIONAL_COUNTRIES": ["US", "JP", "SG", "KR", "TW", "HK", "GB"],
-    "_comment_REGIONAL_COUNTRIES": "需要生成独立文件的7个目标地区代码",
+    "REGIONAL_COUNTRIES": ["US", "JP", "SG", "KR", "TW", "HK", "GB", "NL"],
+    "_comment_REGIONAL_COUNTRIES": "需要生成独立文件的8个目标地区代码",
 
     "ENABLE_LOGGING": false,
     "_comment_ENABLE_LOGGING": "是否启用运行日志（保存为 LOG_FILE 指定的文件，每次运行覆盖）",
@@ -200,8 +201,8 @@
     "OUTPUT_FILTER_COUNTRIES_ENABLED": true,
     "_comment_OUTPUT_FILTER_COUNTRIES_ENABLED": "【仅 ip.txt】输出白名单开关（true=仅保留下方 OUTPUT_ALLOWED_COUNTRIES 中经CF反代验证校准的真实目标国家，其余剔除）",
 
-    "OUTPUT_ALLOWED_COUNTRIES": ["US", "JP", "SG", "KR", "TW", "HK", "GB"],
-    "_comment_OUTPUT_ALLOWED_COUNTRIES": "【仅 ip.txt】输出白名单列表（仅保留7个目标国家/地区：美国 US、日本 JP、新加坡 SG、韩国 KR、台湾 TW、香港 HK、英国 GB）",
+    "OUTPUT_ALLOWED_COUNTRIES": ["US", "JP", "SG", "KR", "TW", "HK", "GB", "NL"],
+    "_comment_OUTPUT_ALLOWED_COUNTRIES": "【仅 ip.txt】输出白名单列表（仅保留8个目标国家/地区：美国 US、日本 JP、新加坡 SG、韩国 KR、台湾 TW、香港 HK、英国 GB、荷兰 NL）",
 
     "FILTER_IPV6_AVAILABILITY": true,
     "_comment_FILTER_IPV6_AVAILABILITY": "【仅DNS】是否过滤落地为 IPv6 的节点",
