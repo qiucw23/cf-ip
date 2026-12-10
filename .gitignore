@@ -1,5 +1,7 @@
 ﻿secrets.json
 git_sync.sh
+custom_proxies.yaml
+custom_proxies.yml
 __pycache__/
 *.log
 *.lock
