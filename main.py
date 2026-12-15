@@ -401,6 +401,21 @@ IP_TXT_SHOW_HTTP_LATENCY = cfg["IP_TXT_SHOW_HTTP_LATENCY"]
 IP_TXT_SHOW_HTTP_JITTER = cfg["IP_TXT_SHOW_HTTP_JITTER"]
 IP_TXT_SHOW_LATENCY = cfg["IP_TXT_SHOW_LATENCY"]
 
+def _capture_system_proxy():
+    try:
+        import urllib.request
+        p = urllib.request.getproxies()
+        val = p.get("https") or p.get("http")
+        if val:
+            if not val.startswith(("http://", "https://", "socks")):
+                val = "http://" + val
+            return val
+    except Exception:
+        pass
+    return None
+
+_INITIAL_SYSTEM_PROXY = _capture_system_proxy()
+
 if FORCE_DIRECT:
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         os.environ.pop(key, None)
@@ -854,10 +869,30 @@ def _get_source_cache_path(url):
     filename = f"{slug[:40]}_{h}.txt"
     return os.path.join(cache_dir, filename)
 
+def _detect_local_proxy():
+    """自动探测可用的本机代理（仅用于拉取数据源，不影响核心优选直连）"""
+    candidates = []
+    if _INITIAL_SYSTEM_PROXY:
+        candidates.append(_INITIAL_SYSTEM_PROXY)
+    for fallback in ("http://127.0.0.1:7897", "http://127.0.0.1:7890"):
+        if fallback not in candidates:
+            candidates.append(fallback)
+    for proxy_url in candidates:
+        try:
+            parsed = urlparse(proxy_url)
+            host = parsed.hostname
+            port = parsed.port
+            if host and port:
+                with socket.create_connection((host, port), timeout=0.5):
+                    return proxy_url
+        except Exception:
+            continue
+    return None
+
 def fetch_additional_source(url):
     if not url:
         return []
-    local_proxy = "http://127.0.0.1:7890"
+    local_proxy = _detect_local_proxy()
     domain = urlparse(url).netloc.lower()
     # 对于境内直连高丢包/阻断域名（如 pages.dev, raw.githubusercontent.com 等），直接或优先使用本机代理
     is_known_blocked = domain.endswith(".pages.dev") or "github" in domain or "gitlab" in domain
@@ -867,20 +902,24 @@ def fetch_additional_source(url):
         try:
             log("信息", f"拉取数据源 第 {attempt}/{FETCH_MAX_RETRIES} 次（{url}）")
             headers = {"Accept-Encoding": "gzip, deflate, br", "User-Agent": USER_AGENT}
-            use_proxy_first = is_known_blocked or (attempt > 1)
+            use_proxy_first = bool(local_proxy) and (is_known_blocked or (attempt > 1))
             proxies = {"http": local_proxy, "https": local_proxy} if use_proxy_first else None
             try:
                 cur_timeout = (FETCH_CONNECT_TIMEOUT, FETCH_TIMEOUT) if proxies else (6, 12)
                 resp = requests.get(url, timeout=cur_timeout, headers=headers, proxies=proxies)
                 resp.raise_for_status()
-            except Exception as direct_err:
-                if proxies is None:
-                    log("警告", f"直连拉取异常 ({direct_err})，自动切换本机代理重试...")
+            except Exception as first_err:
+                if proxies is None and local_proxy:
+                    log("警告", f"直连拉取异常 ({first_err})，自动切换本机代理 {local_proxy} 重试...")
                     resp = requests.get(url, timeout=(FETCH_CONNECT_TIMEOUT, FETCH_TIMEOUT), headers=headers,
                                         proxies={"http": local_proxy, "https": local_proxy})
                     resp.raise_for_status()
+                elif proxies is not None:
+                    log("警告", f"代理拉取异常 ({first_err})，尝试直连重试...")
+                    resp = requests.get(url, timeout=(6, 12), headers=headers, proxies=None)
+                    resp.raise_for_status()
                 else:
-                    raise direct_err
+                    raise first_err
 
             nodes = parse_adaptive(resp.text)
             log("信息", f"数据源解析完成（{len(nodes)} 节点，{url}）")
@@ -1463,6 +1502,24 @@ async def availability_filter_with_retry_async(candidates):
     )
     return candidates, {}, {}, {}
 
+_CURL_SUPPORTS_HTTP2 = None
+
+def _curl_supports_http2():
+    global _CURL_SUPPORTS_HTTP2
+    if _CURL_SUPPORTS_HTTP2 is None:
+        try:
+            creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+            res = subprocess.run(
+                ["curl", "--version"],
+                capture_output=True, text=True, timeout=3,
+                creationflags=creationflags,
+            )
+            out = (res.stdout or "") + (res.stderr or "")
+            _CURL_SUPPORTS_HTTP2 = ("HTTP2" in out)
+        except Exception:
+            _CURL_SUPPORTS_HTTP2 = False
+    return _CURL_SUPPORTS_HTTP2
+
 async def measure_bandwidth_curl_async(node_str):
     m = IP_PORT_PATTERN.match(node_str)
     if not m:
@@ -1487,12 +1544,13 @@ async def measure_bandwidth_curl_async(node_str):
     if not _bw_host:
         _bw_host = "speed.cloudflare.com"
         url = f"{scheme}://speed.cloudflare.com:{port}/__down?bytes={int(BANDWIDTH_SIZE_MB * 1024 * 1024)}"
+    http2_flag = ["--http2"] if _curl_supports_http2() else []
     curl_cmd = [
         "curl", "-s", "-o", null_device,
         "-w", "%{size_download} %{time_starttransfer} %{time_total}",
         "-L", "-H", f"User-Agent: {USER_AGENT}",
         "-H", "Accept: */*", "-H", "Accept-Language: zh-CN,zh;q=0.9",
-        "-H", "Accept-Encoding: identity", "--http2", "--noproxy", "*",
+        "-H", "Accept-Encoding: identity", *http2_flag, "--noproxy", "*",
         "--resolve", f"{_bw_host}:{port}:{ip}",
         "--connect-timeout", str(BANDWIDTH_CONNECT_TIMEOUT),
         "--max-time", str(BANDWIDTH_TIMEOUT),

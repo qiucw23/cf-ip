@@ -11,13 +11,16 @@ cd "$(dirname "$0")" || exit 1
 unset NO_PROXY no_proxy
 
 GIT_PROXY_OPTS=""
-if curl -s --connect-timeout 2 http://127.0.0.1:7890 >/dev/null 2>&1; then
-    export http_proxy="http://127.0.0.1:7890"
-    export https_proxy="http://127.0.0.1:7890"
-    export HTTP_PROXY="http://127.0.0.1:7890"
-    export HTTPS_PROXY="http://127.0.0.1:7890"
-    GIT_PROXY_OPTS="-c http.proxy=http://127.0.0.1:7890 -c http.https://github.com.proxy=http://127.0.0.1:7890"
-fi
+for proxy_port in 7897 7890; do
+    if curl -s --connect-timeout 1 "http://127.0.0.1:${proxy_port}" >/dev/null 2>&1; then
+        export http_proxy="http://127.0.0.1:${proxy_port}"
+        export https_proxy="http://127.0.0.1:${proxy_port}"
+        export HTTP_PROXY="http://127.0.0.1:${proxy_port}"
+        export HTTPS_PROXY="http://127.0.0.1:${proxy_port}"
+        GIT_PROXY_OPTS="-c http.proxy=http://127.0.0.1:${proxy_port} -c http.https://github.com.proxy=http://127.0.0.1:${proxy_port}"
+        break
+    fi
+done
 
 # ==================== GitHub 认证信息加载 ====================
 # 优先从环境变量加载；其次从本地 .github_token 文件加载（权限建议 600，已在 .gitignore 中）
